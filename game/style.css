@@ -1,0 +1,32 @@
+/* Glasshouse Almanac page shell: center the canvas, system fonts only. */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: start center;
+  background: #123524;
+  font-family: system-ui, sans-serif;
+}
+
+.wrap {
+  width: min(1024px, 100vw);
+  padding: 0;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  background: #bde0fe;
+}
+
+.foot {
+  margin: 8px 2px 0;
+  color: #d8f3dc;
+  font-size: 13px;
+  text-align: center;
+}

@@ -28,9 +28,11 @@ export function stageOf(plot) {
 export function createState(seed) {
   const seedInv = {};
   const harvestInv = {};
+  const perfectInv = {}; // Perfect-quality picks, sold at a bonus
   for (const c of CROPS) {
     seedInv[c.id] = 0;
     harvestInv[c.id] = 0;
+    perfectInv[c.id] = 0;
   }
   seedInv.sunpetal = 5;
   seedInv.frostpea = 4;
@@ -47,6 +49,7 @@ export function createState(seed) {
     plots: Array.from({ length: PLOT_COUNT }, (_, i) => makePlot(i)),
     seedInv,
     harvestInv,
+    perfectInv,
     tool: 'can',
     seedChoice: 'sunpetal',
     selectedPlot: 8,
@@ -56,13 +59,19 @@ export function createState(seed) {
     particles: [],
     floaters: [],
     message: 'Welcome to the glasshouse. Till a plot, plant a seed, keep it watered.',
-    screen: 'title', // title | play | night | pause
+    screen: 'title', // title | play | night | pause | summary
     nightReport: null,
     goalIndex: 0,
     goalProgress: 0,
     goalsDone: 0,
     totalHarvested: 0,
     totalEarned: 0,
+    totalSold: 0,
+    perfectCount: 0,
+    harvestsToday: 0, // picking 3+ in a day builds a market combo
+    comboBest: 0,
+    bestSaleDay: 0,
+    almanacDone: false, // true once Day 28 ends and the summary opens
     muted: false,
     time: 0,
     frozen: false, // screenshot staging freezes motion
@@ -90,11 +99,25 @@ export function currentGoal(state) {
   return GOALS[state.goalIndex % GOALS.length];
 }
 
-// Garden rating: mature crops, coins, and finished almanac goals.
+export function dayNumber(state) {
+  return state.dayIndex + 1; // 1..28 across the almanac
+}
+
+export function readyToPick(state) {
+  return state.plots.filter((p) => p.cropId && p.growth >= 1).length;
+}
+
+export function thirstyPlots(state) {
+  return state.plots.filter((p) => p.cropId && p.growth < 1 && p.moisture < 26).length;
+}
+
+// Garden rating: mature crops, coins, finished goals, and Perfect picks.
 export function gardenRating(state) {
   const mature = state.plots.filter((p) => p.cropId && p.growth >= 1).length;
   const growing = state.plots.filter((p) => p.cropId).length;
-  const score = mature * 12 + growing * 3 + state.goalsDone * 40 + Math.min(60, Math.floor(state.coins / 4));
+  const score = mature * 12 + growing * 3 + state.goalsDone * 40
+    + Math.min(60, Math.floor(state.coins / 4)) + state.perfectCount * 6
+    + Math.min(40, Math.floor(state.totalEarned / 12));
   if (score >= 160) return { stars: 5, label: 'Glasshouse Legend' };
   if (score >= 110) return { stars: 4, label: 'Almanac Master' };
   if (score >= 70) return { stars: 3, label: 'Seasoned Gardener' };

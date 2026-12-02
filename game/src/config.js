@@ -79,6 +79,19 @@ export function weatherForDay(dayIndex, seed) {
   return WEATHERS[1]; // cloudy
 }
 
+// Market drift: each crop's price wobbles day to day, so holding a full
+// basket for tomorrow's market is a real gamble. Deterministic per day.
+export function priceDriftForDay(dayIndex, cropIndex, seed) {
+  let h = (dayIndex + 3) * 1103515245 + (cropIndex + 1) * 12345 + (seed | 0) * 7919;
+  h = (h ^ (h >> 9)) >>> 0;
+  return ((h % 41) - 15) / 100; // -15% .. +25%
+}
+
+// Harvest quality: a crop picked while its moisture sits near its thirst
+// and the soil is fed comes up Perfect and sells for half again as much.
+export const PERFECT_PRICE_BONUS = 0.5;
+export const SOGGY_MOISTURE = 92; // above this, roots sulk and growth slows
+
 export function seasonIndexForDay(dayIndex) {
   return Math.floor(dayIndex / DAYS_PER_SEASON) % SEASON_COUNT;
 }

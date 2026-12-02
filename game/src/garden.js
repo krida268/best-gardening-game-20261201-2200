@@ -1,11 +1,45 @@
 // garden.js — soil, crops, and the day cycle. All rules live here so the
 // renderer and the screenshot staging share exactly the same mechanics.
-import { CROPS, CROP_BY_ID, COMPOST_COST, ENERGY_PER_DAY, TOTAL_DAYS } from './config.js';
+import {
+  CROPS, CROP_BY_ID, COMPOST_COST, ENERGY_PER_DAY, TOTAL_DAYS,
+  priceDriftForDay, PERFECT_PRICE_BONUS, SOGGY_MOISTURE,
+} from './config.js';
 import { seasonIndex, todayWeather, tomorrowWeather, currentGoal, stageOf } from './state.js';
 
+function priceOnDay(state, crop, dayIndex) {
+  const fav = crop.fav === (Math.floor(dayIndex / 7) % 4);
+  const drift = priceDriftForDay(dayIndex, CROPS.indexOf(crop), state.seed);
+  return Math.max(1, Math.round(crop.price * (fav ? 1.6 : 1) * (1 + drift)));
+}
+
 export function sellPrice(state, crop) {
-  const fav = crop.fav === seasonIndex(state);
-  return Math.round(crop.price * (fav ? 1.6 : 1));
+  return priceOnDay(state, crop, state.dayIndex);
+}
+
+// Tomorrow's market price, shown as a forecast so holding the basket
+// overnight is a visible gamble.
+export function tomorrowPrice(state, crop) {
+  return priceOnDay(state, crop, state.dayIndex + 1);
+}
+
+export function basketValue(state) {
+  let total = 0;
+  for (const crop of CROPS) {
+    const plain = state.harvestInv[crop.id] || 0;
+    const perfect = state.perfectInv[crop.id] || 0;
+    total += plain * sellPrice(state, crop);
+    total += perfect * Math.round(sellPrice(state, crop) * (1 + PERFECT_PRICE_BONUS));
+  }
+  return total;
+}
+
+// Picking 3 or more crops in one day earns a market combo bonus at sale.
+export function comboBonus(state) {
+  return Math.max(0, state.harvestsToday - 2) * 3;
+}
+
+export function frostTomorrow(state) {
+  return tomorrowWeather(state).id === 'frost';
 }
 
 function spendEnergy(state, label) {
@@ -72,22 +106,33 @@ export function harvestPlot(state, plot) {
   }
   if (!spendEnergy(state)) return 'deny';
   const crop = CROP_BY_ID[plot.cropId];
-  state.harvestInv[crop.id] += 1;
+  // Quality: moisture near the crop's thirst and fed soil make a Perfect.
+  const moistureGap = Math.abs(plot.moisture - crop.thirst);
+  const perfect = moistureGap <= 20 && plot.fertility >= 25;
+  if (perfect) {
+    state.perfectInv[crop.id] += 1;
+    state.perfectCount += 1;
+  } else {
+    state.harvestInv[crop.id] += 1;
+  }
   state.totalHarvested += 1;
+  state.harvestsToday += 1;
+  state.comboBest = Math.max(state.comboBest, state.harvestsToday);
   checkGoal(state, crop);
+  const qualityNote = perfect ? 'PERFECT ' + crop.name + '! Sells for half again as much. ' : '';
   if (crop.regrow) {
     plot.growth = 0.55;
     plot.health = 100;
     plot.wilted = false;
-    state.message = crop.name + ' picked! It regrows from the same roots.';
+    state.message = qualityNote + crop.name + ' picked! It regrows from the same roots.';
   } else {
     plot.cropId = null;
     plot.growth = 0;
     plot.tilled = false;
     plot.fertility = Math.max(8, plot.fertility - 14);
-    state.message = crop.name + ' harvested into the basket. Till again to replant.';
+    state.message = qualityNote + crop.name + ' harvested into the basket. Till again to replant.';
   }
-  return 'harvest';
+  return perfect ? 'harvest-perfect' : 'harvest';
 }
 
 function checkGoal(state, crop) {
@@ -129,20 +174,21 @@ export function buySeed(state, cropId) {
 }
 
 export function sellHarvest(state) {
-  let earned = 0;
+  const earned = basketValue(state) + comboBonus(state);
   let sold = 0;
   for (const crop of CROPS) {
-    const n = state.harvestInv[crop.id] || 0;
-    if (n > 0) {
-      earned += n * sellPrice(state, crop);
-      sold += n;
-      state.harvestInv[crop.id] = 0;
-    }
+    sold += (state.harvestInv[crop.id] || 0) + (state.perfectInv[crop.id] || 0);
+    state.harvestInv[crop.id] = 0;
+    state.perfectInv[crop.id] = 0;
   }
   if (sold === 0) { state.message = 'The basket is empty. Harvest mature crops first.'; return { sold: 0, earned: 0 }; }
+  const bonus = comboBonus(state);
   state.coins += earned;
   state.totalEarned += earned;
-  state.message = 'Sold ' + sold + ' harvest for ' + earned + ' coins at the market.';
+  state.totalSold += sold;
+  state.bestSaleDay = Math.max(state.bestSaleDay, earned);
+  state.message = 'Sold ' + sold + ' harvest for ' + earned + ' coins'
+    + (bonus > 0 ? ' (incl. +' + bonus + ' picking combo)' : '') + ' at the market.';
   return { sold, earned };
 }
 
@@ -163,6 +209,7 @@ export function growPlotOneDay(state, plot, weatherId) {
   let rate = 1 / crop.days;
   if (favSeason) rate *= 1.45;
   if (thirsty) rate *= 0.35;
+  if (plot.moisture > SOGGY_MOISTURE) { rate *= 0.6; events.push(crop.name + ' is soggy from overwatering'); }
   if (!fed) rate *= 0.5;
   if (weatherId === 'frost') {
     if (crop.hardy) {
@@ -201,16 +248,35 @@ export function endDay(state) {
     grown.push(...growPlotOneDay(state, plot, weather.id));
   }
   const matureNow = state.plots.filter((p) => p.cropId && p.growth >= 1).length;
+  // Biggest price mover tomorrow, for the night-market forecast line.
+  let mover = null;
+  for (const crop of CROPS) {
+    const delta = tomorrowPrice(state, crop) - sellPrice(state, crop);
+    if (!mover || Math.abs(delta) > Math.abs(mover.delta)) mover = { crop, delta };
+  }
   const report = {
     dayLabel: 'Night after Day ' + (state.dayIndex + 1),
     weatherLabel: weather.label,
     grown: grown.slice(0, 6),
     matureNow,
-    basketValue: CROPS.reduce((sum, c) => sum + (state.harvestInv[c.id] || 0) * sellPrice(state, c), 0),
+    basketValue: basketValue(state),
+    basketTomorrow: CROPS.reduce((sum, c) => sum
+      + (state.harvestInv[c.id] || 0) * tomorrowPrice(state, c)
+      + (state.perfectInv[c.id] || 0) * Math.round(tomorrowPrice(state, c) * (1 + PERFECT_PRICE_BONUS)), 0),
+    mover,
     tomorrow: tomorrowWeather(state),
     coins: state.coins,
   };
-  state.dayIndex = (state.dayIndex + 1) % TOTAL_DAYS;
+  state.harvestsToday = 0;
+  if (state.dayIndex >= TOTAL_DAYS - 1) {
+    // Day 28 ends the almanac: open the final summary instead of wrapping.
+    state.almanacDone = true;
+    state.nightReport = report;
+    state.screen = 'summary';
+    state.message = 'The almanac is complete. What a season in the glasshouse!';
+    return report;
+  }
+  state.dayIndex += 1;
   state.energy = ENERGY_PER_DAY;
   state.nightReport = report;
   state.screen = 'night';

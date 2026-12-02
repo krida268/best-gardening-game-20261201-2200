@@ -3,6 +3,7 @@
 import { CROPS, TOOLS } from './config.js';
 import { plotAtPoint, plotRect, toolRect, seedRowRect, BUTTONS } from './render.js';
 import { applyTool, buySeed, sellHarvest, endDay, dismissNight } from './garden.js';
+import { createState } from './state.js';
 import { playSound } from './audio.js';
 import { spawnParticles, spawnFloater } from './render.js';
 
@@ -30,6 +31,7 @@ export function useToolAt(state, plotIndex) {
   if (result === 'plant') { spawnParticles(state, cx, cy, '#95d5b2', 10); spawnFloater(state, cx, cy - 18, 'Planted!', '#d8f3dc'); }
   if (result === 'water') { spawnParticles(state, cx, cy, '#4cc9f0', 12); spawnFloater(state, cx, cy - 18, 'Watered', '#caf0f8'); }
   if (result === 'harvest') { spawnParticles(state, cx, cy, '#ffd166', 14); spawnFloater(state, cx, cy - 18, '+1 harvest', '#ffd166'); }
+  if (result === 'harvest-perfect') { spawnParticles(state, cx, cy, '#ffb703', 22); spawnFloater(state, cx, cy - 18, 'PERFECT!', '#ffb703'); }
   if (result === 'till') { spawnParticles(state, cx, cy, '#b08968', 8); }
   if (result === 'compost') { spawnParticles(state, cx, cy, '#74c69d', 9); spawnFloater(state, cx, cy - 18, 'Fed soil', '#d8f3dc'); }
   return result;
@@ -108,6 +110,14 @@ export function attachInput(canvas, state) {
       if (inside(x, y, BUTTONS.nightOk)) { dismissNight(state); playSound(state, 'day'); }
       return;
     }
+    if (state.screen === 'summary') {
+      if (inside(x, y, BUTTONS.again)) {
+        Object.assign(state, createState(state.seed + 1));
+        state.screen = 'play';
+        playSound(state, 'day');
+      }
+      return;
+    }
     if (state.screen !== 'play') return;
     for (let i = 0; i < TOOLS.length; i++) {
       if (inside(x, y, toolRect(i))) {
@@ -162,6 +172,14 @@ export function attachInput(canvas, state) {
     }
     if (state.screen === 'night') {
       if (key === 'enter' || key === ' ' || key === 'n') { dismissNight(state); playSound(state, 'day'); }
+      return;
+    }
+    if (state.screen === 'summary') {
+      if (key === 'enter' || key === ' ') {
+        Object.assign(state, createState(state.seed + 1));
+        state.screen = 'play';
+        playSound(state, 'day');
+      }
       return;
     }
     if (key === 'p') {

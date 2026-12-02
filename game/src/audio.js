@@ -52,6 +52,7 @@ export function playSound(state, kind) {
     else if (kind === 'till') { tone(180, 0.1, 'square', 0.05, 120); }
     else if (kind === 'water') { noiseSplash(0.35); tone(520, 0.2, 'sine', 0.04, 300); }
     else if (kind === 'harvest') { tone(660, 0.12, 'triangle', 0.09); setTimeout(() => tone(880, 0.16, 'triangle', 0.09), 70); }
+    else if (kind === 'harvest-perfect') { tone(784, 0.12, 'triangle', 0.09); setTimeout(() => tone(1046, 0.14, 'triangle', 0.09), 70); setTimeout(() => tone(1318, 0.2, 'triangle', 0.09), 150); }
     else if (kind === 'compost') { tone(240, 0.14, 'triangle', 0.07, 180); }
     else if (kind === 'sell') { tone(784, 0.1, 'sine', 0.08); setTimeout(() => tone(1046, 0.18, 'sine', 0.08), 80); }
     else if (kind === 'buy') { tone(587, 0.1, 'sine', 0.07); }

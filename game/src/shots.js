@@ -151,6 +151,20 @@ function stageHarvest(state) {
   state.perfectInv = { sunpetal: 0, moonmelon: 0, emberpepper: 1, frostpea: 0, goldroot: 2, starberry: 1 };
   state.perfectCount = 6;
   state.totalHarvested = 23;
+  growTo(state, 15, 'starberry', 1);
+  growTo(state, 16, 'goldroot', 0.55);
+  growTo(state, 17, 'sunpetal', 1);
+  growTo(state, 18, 'frostpea', 0.3);
+  growTo(state, 19, 'goldroot', 1);
+  growTo(state, 20, 'emberpepper', 1);
+  growTo(state, 21, 'moonmelon', 0.8);
+  tillOnly(state, 22, 44, 58);
+  growTo(state, 23, 'starberry', 0.3);
+  state.seedInv = { sunpetal: 3, moonmelon: 1, emberpepper: 2, frostpea: 6, goldroot: 3, starberry: 2 };
+  state.harvestInv = { sunpetal: 2, moonmelon: 1, emberpepper: 2, frostpea: 2, goldroot: 2, starberry: 3 };
+  state.perfectInv = { sunpetal: 0, moonmelon: 0, emberpepper: 1, frostpea: 0, goldroot: 2, starberry: 1 };
+  state.perfectCount = 6;
+  state.totalHarvested = 23;
   state.totalEarned = 386;
   state.harvestsToday = 5; // picking combo is live
   state.comboBest = 5;
